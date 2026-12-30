@@ -31,6 +31,9 @@
 | `src/generate` | Layout generator: skeleton, evaluation, search, detailing, edits |
 | `src/finance` | Proforma |
 | `src/state` | Application store, undo, saved proposals (IndexedDB) |
+| `src/scene` | Three.js model of a plan: houses, towers, trees, cars, people, shadows |
+| `src/home` | Homepage, its live model, and the recorded sample it uses |
+| `scripts` | Regenerates the homepage sample, figures and pictures |
 | `src/map` | MapLibre map, base style, plan layers, drawing and editing tools |
 | `src/ui` | Panels and controls |
 
@@ -47,12 +50,21 @@ This is a constraint-based optimiser, not a language model.
 4. Score every candidate on homes, street length per home, street grade, park quality and wasted land.
 5. Detail the winner: park, stormwater pond, sidewalks, driveways, trees.
 
+## How the live 3D view works
+
+- The generator runs in a web worker (`src/generate/worker.ts`), so the view stays responsive.
+- While a slider moves, homes are refitted to the current streets (`rebuildPlan`). When it rests, a full search
+  runs. New streets replace the current ones only when they score at least 8% better.
+- `src/scene/neighbourhood.ts` keeps buildings that did not change and grows new ones from the ground. The map
+  (`src/map/solidLayer.ts`) and the homepage (`src/home/HeroScene.ts`) draw the same model.
+
 ## Stages
 
 | Stage | Scope | State |
 | --- | --- | --- |
-| 1 | Map, land selection, analysis, density, 2D layouts, proforma, editing, comparison, 3D massing | This prototype |
-| 2 | Full 3D walkthrough: detailed houses, road markings, vehicles, people, landscaping | Next |
+| 1 | Map, land selection, analysis, density, 2D layouts, proforma, editing, comparison | Built |
+| 2 | Live 3D: houses, trees, vehicles, people, shadows. Homepage | Built |
+| 2b | Street-level walkthrough, road markings in 3D, land relief in 3D | Next |
 | 3 | Plain-language briefs using a language model on top of the optimiser | Needs a server and an API key |
 | 4 | Accounts, shared projects, PDF reports | Needs a server and a database |
 | 5 | Legal parcels, sold prices, local cost data | Needs data licences |

@@ -12,14 +12,12 @@ const STAGES: { id: Stage; label: string }[] = [
   { id: 'compare', label: 'Compare' },
 ];
 
-export function TopBar({ onPlace }: { onPlace: (at: LngLat) => void }) {
+export function TopBar({ onPlace, onHome }: { onPlace: (at: LngLat) => void; onHome: () => void }) {
   const { stage, analysis, plan, advanced, proposals } = useStore();
   const open: Record<Stage, boolean> = { land: true, design: !!analysis, numbers: !!plan, compare: !!analysis };
   return (
     <header className="topbar">
-      <span className="wordmark">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l12-4 6 11-8 6-10-3z" /></svg><span>{BRAND}</span>
-      </span>
+      <button type="button" className="wordmark" onClick={onHome} title="Back to the homepage">{BRAND}</button>
       <nav aria-label="Steps">
         <ol>
           {STAGES.map((s) => (

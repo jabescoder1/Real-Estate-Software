@@ -1,0 +1,38 @@
+[
+  {
+    "density": 6,
+    "image": "plan-6",
+    "label": "Luxury homes",
+    "about": "Large detached houses on wide lots.",
+    "homes": "97",
+    "cost": "$167M",
+    "profit": "$6.5M"
+  },
+  {
+    "density": 38,
+    "image": "plan-38",
+    "label": "Suburban",
+    "about": "Houses and semis, with some townhouses.",
+    "homes": "244",
+    "cost": "$183M",
+    "profit": "$18.5M"
+  },
+  {
+    "density": 66,
+    "image": "plan-66",
+    "label": "Townhouse community",
+    "about": "Townhouses with low-rise apartments.",
+    "homes": "440",
+    "cost": "$240M",
+    "profit": "$12.6M"
+  },
+  {
+    "density": 98,
+    "image": "plan-98",
+    "label": "Condominiums",
+    "about": "Towers and apartments around a central park.",
+    "homes": "2,400",
+    "cost": "$1.20B",
+    "profit": "−$197M"
+  }
+]

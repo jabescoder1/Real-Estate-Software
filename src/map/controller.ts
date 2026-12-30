@@ -6,10 +6,12 @@ import { footprint } from '../generate/detail';
 import { editRoad, moveBuilding } from '../generate/edit';
 import { toUV } from '../generate/frame';
 import { pointInPolygon } from '../geo/polygon';
+import { GROUND } from '../scene/neighbourhood';
 import { frameFor, type LocalFrame } from '../geo/projection';
 import { applyEdit, notify, propose, set, useStore, type State } from '../state/store';
-import { collection, FLAT, massing, PLAN_SOURCES, planFeatures, planLayerSpecs, SOLID, toFeature, toLine } from './planLayers';
+import { collection, FLAT, PLAN_SOURCES, planFeatures, planLayerSpecs, toFeature, toLine } from './planLayers';
 import { BEFORE_LABELS, CITY_ZOOM_OFFSET, FLAG, INK, LABEL_LAYERS, mapStyle } from './style';
+import { SolidLayer } from './solidLayer';
 import { terrainPicture } from './terrainImage';
 
 const OTTAWA: [number, number, number, number] = [-76.02, 45.18, -75.38, 45.52];
@@ -38,7 +40,7 @@ export class MapController {
   private drag: Drag | null = null;
   private pointer: LngLat | null = null;
   private lookup: AbortController | null = null;
-  private solidPlan: unknown = null;
+  private solid = new SolidLayer();
   private resize: ResizeObserver;
 
   constructor(private container: HTMLElement) {
@@ -91,11 +93,50 @@ export class MapController {
   fit(ring: LngLat[], duration = 1100) {
     const box = new maplibregl.LngLatBounds();
     ring.forEach((p) => box.extend(p));
-    const view3d = useStore.getState().view3d;
-    const camera = this.map.cameraForBounds(box, { padding: this.padding(view3d ? 10 : 50), maxZoom: 18, bearing: view3d ? -24 : 0 });
+    const { view3d: solid, stage } = useStore.getState();
+    const view3d = solid && stage !== 'land';
+    const bearing = view3d ? this.wideBearing(ring) : 0;
+    const camera = this.map.cameraForBounds(box, { padding: this.padding(view3d ? 0 : 50), maxZoom: 18, bearing });
     if (!camera) return;
-    // Tilting shortens the site on screen, so there is room to move closer.
-    this.map.easeTo({ ...camera, zoom: camera.zoom! + (view3d ? 0.6 : 0), pitch: view3d ? 58 : 0, duration });
+    if (view3d) this.map.easeTo({ ...this.tiltedCamera(ring, bearing), duration });
+    else this.map.easeTo({ ...camera, pitch: 0, duration });
+  }
+
+  /** `cameraForBounds` ignores the tilt, so this tries a camera, measures the site on screen and corrects it. */
+  private tiltedCamera(ring: LngLat[], bearing: number) {
+    const m = this.map;
+    const view = { center: m.getCenter(), zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch(), padding: m.getPadding() };
+    const pad = this.padding(0);
+    const room = { left: pad.left + 20, right: this.container.clientWidth - pad.right - 40, top: pad.top + 50, bottom: this.container.clientHeight - pad.bottom - 24 };
+    const none = { left: 0, right: 0, top: 0, bottom: 0 };
+    let next = { center: new maplibregl.LngLatBounds(ring[0], ring[0]).getCenter(), zoom: 14, bearing, pitch: 58, padding: none };
+    for (let i = 0; i < 6; i++) {
+      m.jumpTo(next);
+      const on = ring.map((p) => m.project(p));
+      const [l, r] = [Math.min(...on.map((p) => p.x)), Math.max(...on.map((p) => p.x))];
+      const [t, b] = [Math.min(...on.map((p) => p.y)), Math.max(...on.map((p) => p.y))];
+      const grow = Math.log2(Math.min((room.right - room.left) / (r - l), (room.bottom - room.top) / (b - t)));
+      const { width, height } = { width: this.container.clientWidth, height: this.container.clientHeight };
+      // Put the middle of the site where the middle of the free space is.
+      const shift: [number, number] = [width / 2 + (l + r) / 2 - (room.left + room.right) / 2, height / 2 + (t + b) / 2 - (room.top + room.bottom) / 2];
+      next = { ...next, center: m.unproject(shift), zoom: Math.min(18.5, next.zoom + grow) };
+    }
+    m.jumpTo(view);
+    return next;
+  }
+
+  /** The turn that lays the longer side of the site across the screen. */
+  private wideBearing(ring: LngLat[]): number {
+    const points = ring.map(frameFor(ring).toLocal);
+    let best = { bearing: 0, need: Infinity };
+    for (let bearing = -85; bearing <= 90; bearing += 5) {
+      const a = (bearing * Math.PI) / 180;
+      const across = points.map(([x, y]) => x * Math.cos(a) - y * Math.sin(a));
+      const away = points.map(([x, y]) => x * Math.sin(a) + y * Math.cos(a));
+      const need = Math.max((Math.max(...across) - Math.min(...across)) / 1.9, Math.max(...away) - Math.min(...away));
+      if (need < best.need) best = { bearing, need };
+    }
+    return best.bearing;
   }
 
   // ── Layers ──────────────────────────────────────────────────────────
@@ -108,7 +149,7 @@ export class MapController {
 
     add({ id: 'records-fill', type: 'fill', source: 'records', paint: { 'fill-color': '#35564b', 'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.3, 0.12] } });
     add({ id: 'records-line', type: 'line', source: 'records', paint: { 'line-color': '#35564b', 'line-width': 1.2, 'line-opacity': 0.8 } });
-    planLayerSpecs.filter((l) => l.type !== 'fill-extrusion').forEach(add);
+    planLayerSpecs.forEach(add);
     m.addImage('hatch', hatch('#23718c'), { pixelRatio: 2 });
     add({ id: 'limits-fill', type: 'fill', source: 'limits', paint: { 'fill-pattern': 'hatch', 'fill-opacity': 0.55 } });
     add({ id: 'limits-line', type: 'line', source: 'limits', paint: { 'line-color': '#23718c', 'line-width': 1, 'line-dasharray': [3, 2] } });
@@ -116,7 +157,7 @@ export class MapController {
     add({ id: 'candidate-fill', type: 'fill', source: 'candidate', paint: { 'fill-color': FLAG, 'fill-opacity': 0.13 } });
     add({ id: 'candidate-line', type: 'line', source: 'candidate', paint: { 'line-color': FLAG, 'line-width': 2.4 } });
     add({ id: 'site-line', type: 'line', source: 'site', paint: { 'line-color': FLAG, 'line-width': 2.4 } });
-    planLayerSpecs.filter((l) => l.type === 'fill-extrusion').forEach(add);
+    m.addLayer(this.solid, BEFORE_LABELS);
     m.addLayer({ id: 'selection-fill', type: 'fill', source: 'selection', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': INK, 'fill-opacity': 0.1 } });
     m.addLayer({ id: 'selection-line', type: 'line', source: 'selection', layout: { 'line-join': 'round' }, paint: { 'line-color': INK, 'line-width': 2.6 } });
     m.addLayer({ id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': FLAG, 'fill-opacity': 0.12 } });
@@ -135,6 +176,7 @@ export class MapController {
   private apply(s: State, before: State | null) {
     const changed = (...keys: (keyof State)[]) => !before || keys.some((k) => s[k] !== before[k]);
 
+    const tilted = (x: State) => x.view3d && x.stage !== 'land';
     if (changed('records')) {
       this.data('records', s.records.map((r, id) => ({ type: 'Feature', id, properties: { index: id }, geometry: { type: 'Polygon', coordinates: [[...r.ring, r.ring[0]]] } })));
     }
@@ -142,6 +184,7 @@ export class MapController {
 
     if (changed('site')) {
       this.frame = s.site ? frameFor(s.site.ring) : null;
+      if (this.frame) this.solid.setOrigin(this.frame.origin);
       this.sitePolygon = s.site ? [s.site.ring.map(this.frame!.toLocal)] : null;
       this.data('site', s.site && this.frame ? [toFeature(this.frame, this.sitePolygon!)] : []);
       if (s.site) this.fit(s.site.ring);
@@ -159,7 +202,7 @@ export class MapController {
     if (changed('analysis')) this.data('streams', this.frame ? (s.analysis?.watercourses ?? []).map((w) => toLine(this.frame!, w.path)) : []);
     if (changed('stage', 'view3d')) {
       this.show(['limits-fill'], s.stage === 'land');
-      this.show(['limits-line', 'streams'], !s.view3d);
+      this.show(['limits-line', 'streams'], !tilted(s));
     }
     if (changed('overlay', 'analysis', 'stage')) this.drawTerrain(s);
 
@@ -170,14 +213,14 @@ export class MapController {
     const planVisible = s.stage !== 'land';
     if (changed('plan', 'site')) this.drawPlan(s);
     if (changed('stage', 'view3d', 'plan')) {
-      const flat = planLayerSpecs.map((l) => l.id).filter((id) => !FLAT.includes(id) && !SOLID.includes(id));
+      const flat = planLayerSpecs.map((l) => l.id).filter((id) => !FLAT.includes(id) );
       this.show(flat, planVisible);
       this.show(FLAT, planVisible && !s.view3d);
-      this.show(SOLID, planVisible && s.view3d);
-      this.map.setPaintProperty('plan-lots', 'fill-color', s.view3d ? '#d3dfc2' : ['get', 'colour']);
-      if (planVisible && s.view3d) this.drawMassing(s);
+      this.map.setPaintProperty('plan-lots', 'fill-color', s.view3d ? GROUND.lot : ['get', 'colour']);
+      this.map.setPaintProperty('plan-lot-lines', 'line-opacity', s.view3d ? 0.25 : 0.75);
+      this.solid.show(planVisible && s.view3d, s.plan);
     }
-    if (before && s.view3d !== before.view3d && s.site) this.fit(s.site.ring);
+    if (before && tilted(s) !== tilted(before) && s.site) this.fit(s.site.ring);
     if (changed('selection', 'plan')) this.drawSelection(s);
     if (changed('tool')) this.map.getCanvas().style.cursor = s.tool === 'select' ? '' : 'crosshair';
   }
@@ -185,13 +228,6 @@ export class MapController {
   private drawPlan({ plan }: State) {
     const data = plan && this.frame && this.sitePolygon ? planFeatures(plan, this.sitePolygon, this.frame) : null;
     for (const id of ['ground', 'lots', 'lines', 'buildings', 'trees'] as const) this.data(id, data ? data[id] : EMPTY);
-  }
-
-  /** Built only when 3D is on, because it is the largest set of shapes. */
-  private drawMassing({ plan }: State) {
-    if (this.solidPlan === plan) return;
-    this.solidPlan = plan;
-    this.data('massing', plan && this.frame ? massing(plan, this.frame) : EMPTY);
   }
 
   private drawTerrain(s: State) {
@@ -286,8 +322,8 @@ export class MapController {
   }
 
   private pick(e: MapMouseEvent, advanced: boolean): { kind: 'lot' | 'road'; id: string } | null {
-    const solid = useStore.getState().view3d ? this.hit(e, SOLID) : undefined;
-    if (solid?.properties.id) return { kind: 'lot', id: solid.properties.id };
+    const solid = this.solid.lotAt(e.point.x, e.point.y);
+    if (solid) return { kind: 'lot', id: solid };
     const lot = this.hit(e, ['plan-lots']);
     if (lot) return { kind: 'lot', id: lot.properties.id };
     const { plan } = useStore.getState();

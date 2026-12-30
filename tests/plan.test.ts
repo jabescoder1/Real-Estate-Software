@@ -8,7 +8,7 @@ import { calculate, DEFAULT_ASSUMPTIONS } from '../src/finance/proforma';
 import { createContext } from '../src/generate/context';
 import { buildingFits } from '../src/generate/detail';
 import { changeType, editRoad, moveBuilding, regenerateBlock, removeLot } from '../src/generate/edit';
-import { generatePlan } from '../src/generate/search';
+import { Cancelled, generatePlan, rebuildPlan } from '../src/generate/search';
 import { area, intersect, totalArea } from '../src/geo/polygon';
 import { FEATURED } from '../src/data/featured';
 import { NAVAN, orleans, respond } from './support';
@@ -176,5 +176,36 @@ describe('zoning and input checks', () => {
     expect(siteProblem(site.ring)).toBeNull();
     expect(siteProblem([[-79.4, 43.6], [-79.39, 43.6], [-79.39, 43.61]])).toMatch(/outside Ottawa/);
     expect(() => siteFromGeoJson('{', 'x')).toThrow(/not valid/);
+  });
+});
+
+describe('live changes', () => {
+  it('previews a new density on the same streets', async () => {
+    const { plan } = await make({ density: 30 });
+    const next = rebuildPlan(createContext(NAVAN.ring, analysis, programme({ density: 60 })), plan.skeleton);
+    expect(next.skeleton.streets).toEqual(plan.skeleton.streets);
+    expect(next.metrics.units).toBeGreaterThan(plan.metrics.units);
+    for (const l of next.lots) expect(buildingFits(l.building, l.polygon)).toBe(true);
+  });
+
+  it('keeps the streets for a small change of density', async () => {
+    const { plan } = await make({ density: 38 });
+    const ctx = createContext(NAVAN.ring, analysis, programme({ density: 40 }));
+    const next = await generatePlan(ctx, { seed: 1, keep: plan.skeleton });
+    expect(next.skeleton.streets).toEqual(plan.skeleton.streets);
+  });
+
+  it('plans new streets when towers need larger blocks', async () => {
+    const { plan } = await make({ density: 38 });
+    const p = programme({ density: 95 });
+    const fresh = await generatePlan(createContext(NAVAN.ring, analysis, p), { seed: 1 });
+    const next = await generatePlan(createContext(NAVAN.ring, analysis, p), { seed: 1, keep: plan.skeleton });
+    console.log('UNITS', fresh.metrics.units, next.metrics.units, rebuildPlan(createContext(NAVAN.ring, analysis, p), plan.skeleton).metrics.units);
+    expect(next.metrics.units).toBeGreaterThan(fresh.metrics.units * 0.85);
+  });
+
+  it('stops a search that is no longer wanted', async () => {
+    const ctx = createContext(NAVAN.ring, analysis, programme());
+    await expect(generatePlan(ctx, { seed: 1, cancelled: () => true })).rejects.toBeInstanceOf(Cancelled);
   });
 });

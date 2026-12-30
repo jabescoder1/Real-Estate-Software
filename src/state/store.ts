@@ -3,11 +3,11 @@ import { create } from 'zustand';
 import { analyse, SOURCE_COUNT } from '../data/analyse';
 import { siteProblem } from '../data/land';
 import { DEFAULT_PROGRAMME } from '../domain/housing';
-import type { Analysis, LngLat, Plan, Programme, Proposal, Site } from '../domain/types';
+import type { Analysis, LngLat, Plan, Programme, Proposal, Site, Skeleton } from '../domain/types';
 import { calculate, DEFAULT_ASSUMPTIONS, type Assumptions, type Proforma } from '../finance/proforma';
-import { createContext, type Context } from '../generate/context';
+import { contextFor, type Context } from '../generate/context';
 import type { EditResult } from '../generate/edit';
-import { generatePlan } from '../generate/search';
+import { Planner, Superseded } from '../generate/planner';
 
 export type Stage = 'land' | 'design' | 'numbers' | 'compare';
 export type Overlay = 'none' | 'elevation' | 'slope' | 'cover';
@@ -51,6 +51,8 @@ export interface State {
   programme: Programme;
   seed: number;
   plan: Plan | null;
+  /** The programme that `plan` was drawn for. It trails `programme` for a moment during a drag. */
+  planned: Programme | null;
   planState: 'idle' | 'working' | 'ready' | 'failed';
   planError: string | null;
   /** The plan has manual edits that a new layout would replace. */
@@ -69,6 +71,7 @@ const initialLand = {
   analysisState: 'idle' as const,
   progress: [0, SOURCE_COUNT] as [number, number],
   plan: null,
+  planned: null,
   planState: 'idle' as const,
   planError: null,
   edited: false,
@@ -83,7 +86,7 @@ export const useStore = create<State>()(() => ({
   stage: 'land',
   advanced: false,
   basemap: 'map',
-  view3d: false,
+  view3d: true,
   tool: 'select',
   toast: null,
   records: [],
@@ -157,63 +160,75 @@ export async function analyseSite(site: Site) {
 // ── Plan ────────────────────────────────────────────────────────────────
 
 let planRun = 0;
-let context: { key: unknown[]; value: Context } | null = null;
+let land: { analysis: Analysis; context: (p: Programme) => Context; planner: Planner } | null = null;
 
-/** The context holds the buildable land. It only changes with the inputs listed in `key`. */
-export function planContext(): Context | null {
-  const { site, analysis, programme } = read();
+/** Everything that depends only on the chosen land. */
+function currentLand() {
+  const { site, analysis } = read();
   if (!site || !analysis) return null;
-  const key = [site, analysis, programme.ignored.join(), programme.keepWoodland];
-  if (!context || key.some((k, i) => k !== context!.key[i])) {
-    context = { key, value: createContext(site.ring, analysis, programme) };
-  } else if (context.value.programme !== programme) {
-    context = { key, value: { ...context.value, programme } };
+  if (land?.analysis !== analysis) {
+    land?.planner.stop();
+    land = { analysis, context: contextFor(site.ring, analysis), planner: new Planner(site.ring, analysis) };
   }
-  return context.value;
+  return land;
 }
+
+export const planContext = () => currentLand()?.context(read().programme) ?? null;
 
 const snapshot = ({ programme, seed, plan, edited }: Snapshot): Snapshot => ({ programme, seed, plan, edited });
 const HISTORY = 40;
 
-export async function regenerate(before: Snapshot = snapshot(read())) {
+/** Searches for the best layout. With `keep`, streets stay put unless a new layout is clearly better. */
+export async function regenerate(before: Snapshot = snapshot(read()), keep?: Skeleton) {
   const run = ++planRun;
+  const target = currentLand();
+  if (!target) return;
   write({ planState: 'working', planError: null, selection: null });
-  await new Promise((resolve) => setTimeout(resolve));
-  if (run !== planRun) return;
-  const ctx = planContext();
-  if (!ctx) return;
+  const { programme, seed } = read();
   try {
-    const plan = await generatePlan(ctx, { seed: read().seed });
+    const plan = await target.planner.search(programme, seed, keep);
     if (run !== planRun) return;
     write((s) => ({
       plan,
+      planned: programme,
       planState: 'ready',
       edited: false,
       past: before.plan ? [...s.past, before].slice(-HISTORY) : s.past,
       future: [],
     }));
-    if (before.edited) notify('New layout drawn. It replaced your manual edits.', 'info', true);
+    if (before.edited) notify('The homes were laid out again, which replaced your manual edits.', 'info', true);
   } catch (error) {
-    if (run !== planRun) return;
+    if (run !== planRun || error instanceof Superseded) return;
     write({ plan: null, planState: 'failed', planError: error instanceof Error ? error.message : 'No layout was found.' });
   }
 }
 
 let programmeTimer: ReturnType<typeof setTimeout>;
 let beforeChange: Snapshot | null = null;
+/** These change homes but not where streets can go, so they can be previewed on the current streets. */
+const PREVIEW = new Set<keyof Programme>(['density', 'customMix', 'homeArea', 'lotWidth', 'condoStoreys', 'parkShare']);
 
-/** Applies at once in the panel, then redraws the plan when the control rests. */
+/** Shows the change at once on the current streets, then looks for better streets when the control rests. */
 export function changeProgramme(change: Partial<Programme>) {
   const s = read();
   beforeChange ??= snapshot(s);
   planRun++;
-  write({ programme: { ...s.programme, ...change }, planState: 'working' });
+  const programme = { ...s.programme, ...change };
+  write({ programme, planState: 'working', selection: null });
+  const streets = (Object.keys(change) as (keyof Programme)[]).every((k) => PREVIEW.has(k)) ? (s.plan ?? beforeChange.plan)?.skeleton : undefined;
+  if (streets) {
+    currentLand()
+      ?.planner.preview(programme, streets)
+      // An older preview may still arrive during a drag. It is newer than what is on screen, so it is shown.
+      .then((plan) => read().planState === 'working' && beforeChange && write({ plan, planned: programme }))
+      .catch(() => {});
+  }
   clearTimeout(programmeTimer);
   programmeTimer = setTimeout(() => {
     const before = beforeChange!;
     beforeChange = null;
-    void regenerate(before);
-  }, 220);
+    void regenerate(before, streets);
+  }, 350);
 }
 
 export function anotherLayout() {
@@ -268,6 +283,7 @@ function step(from: 'past' | 'future', to: 'past' | 'future') {
     ...target,
     [from]: s[from].slice(0, -1),
     [to]: [...s[to], snapshot(s)],
+    planned: target.programme,
     planState: 'ready',
     planError: null,
     selection: null,
@@ -283,7 +299,7 @@ let proforma: { key: unknown[]; value: Proforma } | null = null;
 /** For use as a store selector: the result keeps its identity until an input changes. */
 export function selectProforma(s: State): Proforma | null {
   if (!s.plan || !s.analysis) return null;
-  const key = [s.plan, s.planState === 'ready' ? s.programme : proforma?.key[1] ?? s.programme, s.analysis, s.assumptions];
+  const key = [s.plan, s.planned ?? s.programme, s.analysis, s.assumptions];
   if (!proforma || key.some((k, i) => k !== proforma!.key[i])) {
     proforma = { key, value: calculate(s.plan, key[1] as Programme, s.analysis, s.assumptions) };
   }
@@ -336,6 +352,7 @@ export function openProposal(p: Proposal) {
   write({
     programme: p.programme,
     plan: p.plan,
+    planned: p.programme,
     assumptions: p.finance,
     seed: p.plan.skeleton.seed,
     planState: 'ready',

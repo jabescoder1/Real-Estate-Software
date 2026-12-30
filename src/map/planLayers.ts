@@ -2,9 +2,7 @@ import type { Feature, FeatureCollection, Position } from 'geojson';
 import type { LayerSpecification } from 'maplibre-gl';
 import type { Building, Lot, Plan, Polygon, XY } from '../domain/types';
 import { HOMES, isApartment } from '../domain/housing';
-import { STOREY_HEIGHT } from '../domain/zoning';
 import { footprint } from '../generate/detail';
-import { mulberry } from '../generate/random';
 import type { LocalFrame } from '../geo/projection';
 
 /** Turns a plan into map features. Colours and stacking order live in the layer list below. */
@@ -102,83 +100,9 @@ function roofLines(l: Lot): XY[][] {
   ];
 }
 
-// ── 3D ──────────────────────────────────────────────────────────────────
-
-const WALLS = ['#f4f1ea', '#ece6da', '#e4e3de', '#dcd3c4', '#f1eeea', '#cfc9bf'];
-const CARS = ['#2b3336', '#e9ebea', '#8d979b', '#7a2f35', '#34506b', '#c9ced0'];
-
-/** Buildings, trees and parked cars as stacked blocks. */
-export function massing(plan: Plan, frame: LocalFrame): FeatureCollection {
-  const random = mulberry(plan.skeleton.seed + 91);
-  const out: Feature[] = [];
-  const block = (ring: XY[], base: number, height: number, colour: string, id?: string) =>
-    out.push(toFeature(frame, [ring], { base, height, colour, ...(id ? { id } : {}) }));
-
-  for (const l of plan.lots) {
-    const b = l.building;
-    const storey = STOREY_HEIGHT[l.type];
-    const wall = WALLS[Math.floor(random() * WALLS.length)];
-    const roof = mixColour(HOMES[l.type].colour, '#2a302e', 0.18);
-    if (isApartment(l.type)) {
-      for (let s = 0; s < b.storeys; s++) {
-        const z = s * storey;
-        // Glass set back behind a floor slab reads as rows of windows and balconies.
-        block(footprint(b, s === 0 ? 1.4 : 0.9), z, z + storey - 0.55, s === 0 ? '#5d6f76' : '#8fa5ad', l.id);
-        block(footprint(b), z + storey - 0.55, z + storey, wall, l.id);
-      }
-      const top = b.storeys * storey;
-      block(footprint(b, 0.4), top, top + 0.9, roof, l.id);
-      block(footprint({ ...b, width: b.width * 0.3, depth: b.depth * 0.4 }), top + 0.9, top + 3.4, '#b9bfbd', l.id);
-    } else {
-      const eaves = b.storeys * (storey - 0.9);
-      block(footprint(b), 0, eaves, wall, l.id);
-      const half = Math.min(b.width, b.depth) / 2;
-      const steps = 7;
-      const rise = half * 0.55;
-      for (let s = 0; s < steps; s++) {
-        block(footprint(b, -0.45 + ((half + 0.2) * s) / steps), eaves + (rise * s) / steps, eaves + (rise * (s + 1)) / steps, roof, l.id);
-      }
-      const [ix, iy] = l.inward;
-      const along: XY = [iy, -ix];
-      // The garage door sits where the driveway meets the house.
-      const front = (b.centre[0] - l.front[0]) * ix + (b.centre[1] - l.front[1]) * iy - b.depth / 2;
-      const rel = (b.centre[0] - l.front[0]) * along[0] + (b.centre[1] - l.front[1]) * along[1];
-      const doorWidth = { estate: 5.4, detached: 4.8, semi: 2.7, town: 2.6 }[l.type as 'estate'];
-      const at = (a: number, i: number): XY => [l.front[0] + along[0] * a + ix * i, l.front[1] + along[1] * a + iy * i];
-      const box = (a: number, i: number, w: number, d: number) => [at(a - w / 2, i - d / 2), at(a + w / 2, i - d / 2), at(a + w / 2, i + d / 2), at(a - w / 2, i + d / 2)];
-      const edge = rel - b.width / 2 + 0.6;
-      block(box(edge + doorWidth / 2, front, doorWidth, 0.24), 0, 2.3, '#9aa3a1', l.id);
-      const right = rel + b.width / 2;
-      if (right - (edge + doorWidth) > 1.6) block(box(edge + doorWidth + 0.9, front, 0.95, 0.24), 0, 2.2, '#4a3f3a', l.id);
-      for (let s = 1; s < b.storeys; s++) {
-        for (let a = rel - b.width / 2 + 1.5; a < right - 0.9; a += 2.6) {
-          block(box(a, front, 1.3, 0.2), s * (storey - 0.9) + 0.8, s * (storey - 0.9) + 2.2, '#5d6f76', l.id);
-        }
-      }
-      if (front > 5.2 && random() < 0.45) {
-        const colour = CARS[Math.floor(random() * CARS.length)];
-        const lane = edge + Math.min(1.4, doorWidth / 2);
-        block(box(lane, front - 3, 1.8, 4.4), 0.25, 0.95, colour);
-        block(box(lane, front - 2.8, 1.6, 2.3), 0.95, 1.5, '#2f3a3f');
-      }
-    }
-  }
-  for (const [x, y, r] of plan.trees) {
-    const ring = (radius: number, turn: number): XY[] =>
-      Array.from({ length: 7 }, (_, i): XY => [x + radius * Math.cos((i / 7) * 2 * Math.PI + turn), y + radius * Math.sin((i / 7) * 2 * Math.PI + turn)]);
-    const h = 2.4 + r * 1.9;
-    const green = ['#7f9c69', '#8ba873', '#73915f'][Math.floor(random() * 3)];
-    block(ring(0.22, 0), 0, h * 0.35, '#7b6a58');
-    block(ring(r * 0.78, 0.2), h * 0.3, h * 0.5, mixColour(green, '#2f4a33', 0.18));
-    block(ring(r, 0.6), h * 0.5, h * 0.78, green);
-    block(ring(r * 0.62, 0), h * 0.78, h, mixColour(green, '#ffffff', 0.1));
-  }
-  return collection(out);
-}
-
 // ── Layers ──────────────────────────────────────────────────────────────
 
-export const PLAN_SOURCES = ['ground', 'lots', 'lines', 'buildings', 'trees', 'massing'] as const;
+export const PLAN_SOURCES = ['ground', 'lots', 'lines', 'buildings', 'trees'] as const;
 
 const kindIs = (kind: string) => ['==', ['get', 'kind'], kind] as ['==', ['get', string], string];
 const fill = (source: string, kind: string, colour: string, opacity = 1): LayerSpecification => ({
@@ -189,9 +113,8 @@ const fill = (source: string, kind: string, colour: string, opacity = 1): LayerS
   paint: { 'fill-color': colour, 'fill-opacity': opacity },
 });
 
-/** `flat` layers hide in 3D and `solid` layers show only in 3D. The rest are always on. */
+/** Layers that the 3D model replaces. The rest are the ground in both views. */
 export const FLAT = ['plan-shadow', 'plan-body', 'plan-ridge', 'plan-trees'];
-export const SOLID = ['plan-massing'];
 
 /** Metres to pixels at Ottawa's latitude: the size on screen doubles with each zoom level. */
 const metres = (value: unknown) => {
@@ -234,18 +157,6 @@ export const planLayerSpecs: LayerSpecification[] = [
       'circle-stroke-color': '#4f7242',
       'circle-stroke-width': metres(0.18),
       'circle-stroke-opacity': 0.6,
-    },
-  },
-  {
-    id: 'plan-massing',
-    type: 'fill-extrusion',
-    source: 'massing',
-    layout: { visibility: 'none' },
-    paint: {
-      'fill-extrusion-color': ['get', 'colour'],
-      'fill-extrusion-base': ['get', 'base'],
-      'fill-extrusion-height': ['get', 'height'],
-      'fill-extrusion-vertical-gradient': true,
     },
   },
 ];

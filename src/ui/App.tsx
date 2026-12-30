@@ -11,7 +11,7 @@ import { LandPanel } from './LandPanel';
 import { NumbersPanel } from './NumbersPanel';
 import { TopBar } from './TopBar';
 
-export function App() {
+export function App({ onHome }: { onHome: () => void }) {
   const holder = useRef<HTMLDivElement>(null);
   const map = useRef<MapController | null>(null);
   const sheet = useRef<HTMLElement>(null);
@@ -20,7 +20,7 @@ export function App() {
   useEffect(() => {
     const controller = new MapController(holder.current!);
     map.current = controller;
-    loadRecords().then(
+    if (useStore.getState().recordsState !== 'ready') loadRecords().then(
       (records) => set({ records, recordsState: 'ready' }),
       () => set({ recordsState: 'failed' }),
     );
@@ -50,7 +50,7 @@ export function App() {
   return (
     <div className={`app stage-${stage}`}>
       <div ref={holder} className="map" aria-label="Map of Ottawa" />
-      <TopBar onPlace={(at) => { if (stage !== 'land') return; map.current?.flyTo(at); }} />
+      <TopBar onHome={onHome} onPlace={(at) => { if (stage !== 'land') return; map.current?.flyTo(at); }} />
       {stage !== 'compare' && (
         <section ref={sheet} className="sheet" aria-label={stage}>
           {stage === 'land' && <LandPanel onFinish={() => map.current?.finishDrawing()} />}

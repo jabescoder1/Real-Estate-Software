@@ -3,8 +3,9 @@ import { AERIAL } from '../data/sources';
 
 /** Map colours. The base stays quiet so that the plan is the strongest thing on screen. */
 export const PAPER = '#eceeea';
-export const INK = '#17211e';
-export const FLAG = '#e0307a';
+export const INK = '#1b2224';
+/** Red, as on a property plan. Only the site boundary uses it. */
+export const FLAG = '#c9331e';
 
 const FONT = ['Noto Sans Regular'];
 const FONT_ITALIC = ['Noto Sans Italic'];

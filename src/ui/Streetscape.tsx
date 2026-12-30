@@ -3,8 +3,12 @@ import type { HomeType, Mix } from '../domain/types';
 
 const WIDTH = 332;
 const GROUND = 104;
-const WALL = '#fbfcfa';
-const GLASS = '#a9bcc1';
+const WALL = '#f3f0e9';
+const GLASS = '#8fa3aa';
+const INK = '#3a4346';
+/** Roof or trim, matching the 3D model. */
+const ROOF: Record<HomeType, string> = { estate: '#5f666b', detached: '#6f6a64', semi: '#666d73', town: '#8a5b4a', lowrise: '#596063', condo: '#596063' };
+const DOOR = '#4a3b33';
 
 const SIZE: Record<HomeType, number> = { estate: 78, detached: 44, semi: 50, town: 66, lowrise: 72, condo: 50 };
 
@@ -32,8 +36,8 @@ const Tree = ({ x, r }: { x: number; r: number }) => (
 
 function House({ type, x }: { type: HomeType; x: number }) {
   const w = SIZE[type];
-  const c = HOMES[type].colour;
-  const line = { stroke: '#17211e', strokeWidth: 0.9, strokeLinejoin: 'round' as const };
+  const c = ROOF[type];
+  const line = { stroke: INK, strokeWidth: 0.7, strokeLinejoin: 'round' as const };
   if (type === 'estate') {
     const y = GROUND - 28;
     return (
@@ -41,7 +45,7 @@ function House({ type, x }: { type: HomeType; x: number }) {
         <rect x={x} y={y + 10} width={24} height={18} fill={WALL} /><path d={`M${x - 3} ${y + 10}h30l-6-9h-18z`} fill={c} />
         <rect x={x + 24} y={y} width={w - 24} height={28} fill={WALL} /><path d={`M${x + 21} ${y}h${w - 18}l-12-13h-${w - 42}z`} fill={c} />
         <path d={`M${x + 38} ${y}l9-10 9 10z`} fill={WALL} />
-        <g stroke="none"><rect x={x + 3} y={y + 16} width="18" height="12" fill="#c9cec9" /><Window x={x + 29} y={y + 4} /><Window x={x + 44} y={y + 4} w={6} /><Window x={x + 64} y={y + 4} /><Window x={x + 29} y={y + 16} w={8} h={8} /><rect x={x + 44} y={y + 15} width="6" height="13" fill={c} /><Window x={x + 60} y={y + 16} w={9} h={8} /></g>
+        <g stroke="none"><rect x={x + 3} y={y + 16} width="18" height="12" fill="#c9cec9" /><Window x={x + 29} y={y + 4} /><Window x={x + 44} y={y + 4} w={6} /><Window x={x + 64} y={y + 4} /><Window x={x + 29} y={y + 16} w={8} h={8} /><rect x={x + 44} y={y + 15} width="6" height="13" fill={DOOR} /><Window x={x + 60} y={y + 16} w={9} h={8} /></g>
       </g>
     );
   }
@@ -50,7 +54,7 @@ function House({ type, x }: { type: HomeType; x: number }) {
     return (
       <g {...line}>
         <rect x={x} y={y} width={w} height={28} fill={WALL} /><path d={`M${x - 3} ${y}L${x + w / 2} ${y - 16}L${x + w + 3} ${y}z`} fill={c} />
-        <g stroke="none"><rect x={x + 4} y={y + 15} width="17" height="13" fill="#c9cec9" /><Window x={x + 7} y={y + 4} /><Window x={x + 20} y={y + 4} /><Window x={x + 32} y={y + 4} /><rect x={x + 28} y={y + 16} width="6" height="12" fill={c} /></g>
+        <g stroke="none"><rect x={x + 4} y={y + 15} width="17" height="13" fill="#c9cec9" /><Window x={x + 7} y={y + 4} /><Window x={x + 20} y={y + 4} /><Window x={x + 32} y={y + 4} /><rect x={x + 28} y={y + 16} width="6" height="12" fill={DOOR} /></g>
       </g>
     );
   }
@@ -63,7 +67,7 @@ function House({ type, x }: { type: HomeType; x: number }) {
           return (
             <g key={i}>
               <rect x={a} y={y} width={w / 2} height={27} fill={WALL} /><path d={`M${a} ${y}l${w / 4} -13 ${w / 4} 13z`} fill={c} />
-              <g stroke="none"><Window x={a + 5} y={y + 4} /><Window x={a + 14} y={y + 4} /><rect x={a + 4} y={y + 15} width="10" height="12" fill="#c9cec9" /><rect x={a + 16.5} y={y + 15} width="5" height="12" fill={c} /></g>
+              <g stroke="none"><Window x={a + 5} y={y + 4} /><Window x={a + 14} y={y + 4} /><rect x={a + 4} y={y + 15} width="10" height="12" fill="#c9cec9" /><rect x={a + 16.5} y={y + 15} width="5" height="12" fill={DOOR} /></g>
             </g>
           );
         })}
@@ -79,8 +83,8 @@ function House({ type, x }: { type: HomeType; x: number }) {
           const a = x + (i * w) / n;
           return (
             <g key={i}>
-              <rect x={a} y={y} width={w / n} height={39} fill={i % 2 ? '#f1ede3' : WALL} /><path d={`M${a} ${y}l${w / n / 2} -8 ${w / n / 2} 8z`} fill={c} />
-              <g stroke="none"><Window x={a + 5} y={y + 4} w={7} /><Window x={a + 5} y={y + 15} w={7} /><rect x={a + 3} y={y + 28} width="6" height="11" fill="#c9cec9" /><rect x={a + 10.5} y={y + 28} width="4" height="11" fill={c} /></g>
+              <rect x={a} y={y} width={w / n} height={39} fill={i % 2 ? '#e3d6c8' : WALL} /><path d={`M${a} ${y}l${w / n / 2} -8 ${w / n / 2} 8z`} fill={c} />
+              <g stroke="none"><Window x={a + 5} y={y + 4} w={7} /><Window x={a + 5} y={y + 15} w={7} /><rect x={a + 3} y={y + 28} width="6" height="11" fill="#c9cec9" /><rect x={a + 10.5} y={y + 28} width="4" height="11" fill={DOOR} /></g>
             </g>
           );
         })}
@@ -127,8 +131,8 @@ export function Streetscape({ mix }: { mix: Mix }) {
           </g>
         );
       })}
-      <path d={`M0 ${GROUND}H${WIDTH}`} stroke="#17211e" strokeWidth="1.4" />
-      <path d={`M0 ${GROUND + 7}H${WIDTH}`} stroke="#17211e" strokeWidth="0.7" opacity="0.35" />
+      <path d={`M0 ${GROUND}H${WIDTH}`} stroke="#3a4346" strokeWidth="1.4" />
+      <path d={`M0 ${GROUND + 7}H${WIDTH}`} stroke="#3a4346" strokeWidth="0.7" opacity="0.35" />
     </svg>
   );
 }

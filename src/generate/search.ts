@@ -23,8 +23,15 @@ export class NoLayoutError extends Error {}
 
 export interface SearchOptions {
   seed: number;
-  onProgress?: (done: number, total: number) => void;
+  /** Streets to hold on to. They change only when another layout is clearly better. */
+  keep?: Skeleton;
+  /** Checked between candidates. A cancelled search throws `Cancelled`. */
+  cancelled?: () => boolean;
 }
+
+export class Cancelled extends Error {}
+/** How much better, as a share of the kept layout's score, new streets have to be. */
+const WORTH_MOVING = 0.08;
 
 interface Params {
   theta: number;
@@ -53,9 +60,16 @@ export async function generatePlan(ctx: Context, options: SearchOptions): Promis
       if (!best || score > best.score) best = { sk, net, seeds, score };
     }
     if (performance.now() - pause > 24) {
-      options.onProgress?.(i + 1, candidates.length);
       await new Promise((resolve) => setTimeout(resolve));
+      if (options.cancelled?.()) throw new Cancelled();
       pause = performance.now();
+    }
+  }
+  if (options.keep) {
+    const kept = layOut(ctx, options.keep);
+    if (kept.seeds.length) {
+      const score = scoreLayout(kept.net, kept.seeds, mix);
+      if (!best || best.score < score + Math.abs(score) * WORTH_MOVING) best = { ...kept, score };
     }
   }
   if (!best || best.seeds.length === 0) {
@@ -70,13 +84,18 @@ function thin<T>(all: T[], landM2: number): T[] {
   return keep >= all.length ? all : Array.from({ length: keep }, (_, i) => all[Math.floor((i * all.length) / keep)]);
 }
 
-/** Rebuild a plan after its streets were edited by hand. */
-export function rebuildPlan(ctx: Context, sk: Skeleton): Plan {
-  const net = buildNetwork(ctx, { ...sk, reserves: [] });
-  const next = { ...sk, reserves: sk.frontage ? [] : chooseReserves(ctx, sk, net, totalArea(ctx.developable)) };
-  const seeds = fillLots(ctx, next, net, activeMix(ctx.programme));
+/** Fill the lots along streets that are already chosen. */
+function layOut(ctx: Context, streets: Skeleton): { sk: Skeleton; net: Network; seeds: LotSeed[] } {
+  const net = buildNetwork(ctx, { ...streets, reserves: [] });
+  const sk = { ...streets, reserves: streets.frontage ? [] : chooseReserves(ctx, streets, net, totalArea(ctx.developable)) };
+  return { sk, net, seeds: fillLots(ctx, sk, net, activeMix(ctx.programme)) };
+}
+
+/** A plan on the given streets: after a street edit, or while a control is still moving. */
+export function rebuildPlan(ctx: Context, streets: Skeleton): Plan {
+  const { sk, net, seeds } = layOut(ctx, streets);
   if (seeds.length === 0) throw new NoLayoutError('That change leaves no room for lots.');
-  return detailPlan(ctx, next, trimStreets(next, net, seeds), seeds, 1);
+  return detailPlan(ctx, sk, trimStreets(sk, net, seeds), seeds, 1);
 }
 
 export function scoreLayout(net: Network, seeds: LotSeed[], mix: Mix): number {

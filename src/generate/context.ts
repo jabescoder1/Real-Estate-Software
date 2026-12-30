@@ -37,6 +37,17 @@ export function createContext(ring: LngLat[], analysis: Analysis, programme: Pro
   };
 }
 
+/** Builds contexts for one site and reuses the buildable land until an input to it changes. */
+export function contextFor(ring: LngLat[], analysis: Analysis): (programme: Programme) => Context {
+  let last: { key: string; value: Context } | null = null;
+  return (programme) => {
+    const key = `${programme.keepWoodland}|${programme.ignored.join()}`;
+    if (last?.key !== key) last = { key, value: createContext(ring, analysis, programme) };
+    else if (last.value.programme !== programme) last.value = { ...last.value, programme };
+    return last.value;
+  };
+}
+
 /** A grid test for "is this point inside", accurate to about a metre on the largest sites. */
 export function rasterise(polys: Polygon[]): Mask {
   if (polys.length === 0) return { has: () => false };

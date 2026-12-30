@@ -15,7 +15,11 @@ npm run dev               # development server
 npm test                  # tests, no network needed
 npm run build             # static site in dist/
 npm run build:standalone  # one HTML file in dist-standalone/ that opens without a server
+npm run sample            # recalculates the homepage sample and figures
+npm run pictures          # retakes the homepage pictures (needs `npm run preview -- --port 4173`)
 ```
+
+The homepage opens first. The planner is at `#planner`.
 
 There is no server and no API key. The browser reads public services directly, so it needs an internet connection.
 

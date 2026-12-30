@@ -26,6 +26,7 @@ export function DesignPanel() {
       <div className={`density ${custom ? 'muted' : ''}`}>
         <input type="range" min={0} max={100} step={1} value={programme.density} aria-label="Density"
           aria-valuetext={`${densityLabel(programme.density)}, ${programme.density} of 100`}
+          style={{ '--fill': `${programme.density}%` } as React.CSSProperties}
           onChange={(e) => changeProgramme({ density: Number(e.target.value), customMix: null })} />
         <div className="density-scale" aria-hidden="true"><span>Luxury homes</span><span>Houses</span><span>Townhouses</span><span>Condos</span></div>
       </div>
