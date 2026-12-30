@@ -16,6 +16,7 @@ import { readTerrain } from '../geo/lidar';
 import {
   area,
   bufferLines,
+  centroid,
   clipLine,
   distance,
   intersect,
@@ -41,6 +42,8 @@ type Layers = Record<LayerKey, ArcFeature[] | null>;
 async function readLayers(site: Site, onProgress: () => void, signal?: AbortSignal): Promise<Layers> {
   const lngs = site.ring.map((p) => p[0]);
   const lats = site.ring.map((p) => p[1]);
+  const frame = frameFor(site.ring);
+  const middle = frame.toLngLat(centroid(site.ring.map(frame.toLocal)));
   const entries = await Promise.all(
     (Object.keys(LAYERS) as LayerKey[]).map(async (key) => {
       const l = LAYERS[key];
@@ -51,12 +54,16 @@ async function readLayers(site: Site, onProgress: () => void, signal?: AbortSign
           layer: l.url,
           fields: l.fields,
           where: l.where,
-          envelope: [
-            Math.min(...lngs) - dx,
-            Math.min(...lats) - dy,
-            Math.max(...lngs) + dx,
-            Math.max(...lats) + dy,
-          ],
+          ...(l.middle
+            ? { point: middle }
+            : {
+                envelope: [
+                  Math.min(...lngs) - dx,
+                  Math.min(...lats) - dy,
+                  Math.max(...lngs) + dx,
+                  Math.max(...lats) + dy,
+                ] as [number, number, number, number],
+              }),
           tolerance: l.tolerance,
           geometry: l.geometry,
           signal,
@@ -145,12 +152,12 @@ export async function analyse(
   } else missing('Terrain', 'geology', 'Surface soil', LAYERS.geology.source);
 
   if (layers.drift?.length) {
-    const values = [...new Set(layers.drift.map((f) => text(f.attributes.DRIFT)))].filter(Boolean);
+    const depths = layers.drift.flatMap((f) => (text(f.attributes.DRIFT).match(/\d+(\.\d+)?/g) ?? []).map(Number));
     add('Terrain', {
       id: 'drift',
       label: 'Depth to bedrock',
-      value: values.map((v) => `${v} m`).join(', '),
-      detail: 'Mapped ranges at and around the site.',
+      value: depths.length ? `${Math.min(...depths)} to ${Math.max(...depths)} m` : text(layers.drift[0].attributes.DRIFT),
+      detail: 'Shallowest to deepest range mapped at and around the site.',
       status: 'verified',
       source: LAYERS.drift.source,
       impact: 'neutral',
@@ -216,20 +223,22 @@ export async function analyse(
       (f) => !/waterbody|piped|structure/i.test(text(f.attributes.WATERCOURSE_TYPE)),
     );
     let onSite = 0;
-    for (const permanent of [true, false]) {
+    for (const [id, label, setback, matches] of [
+      ['stream-permanent', 'Permanent stream', 30, (p: string) => /permanent/i.test(p)],
+      ['stream-intermittent', 'Intermittent stream', 15, (p: string) => p !== '' && !/permanent/i.test(p)],
+      ['stream-other', 'Stream, permanence not recorded', 30, (p: string) => p === ''],
+    ] as const) {
       const paths = channels
-        .filter((f) => /permanent/i.test(text(f.attributes.PERMANENCY)) === permanent)
+        .filter((f) => matches(text(f.attributes.PERMANENCY)))
         .flatMap((f) => toPaths(f, frame));
       if (paths.length === 0) continue;
-      const label = permanent ? 'Permanent stream' : 'Intermittent stream';
       const inside = paths.flatMap((p) => clipLine(p, [poly]));
       inside.forEach((path) => watercourses.push({ label, path }));
       onSite += inside.reduce((s, p) => s + lineLength(p), 0);
-      const setback = permanent ? 30 : 15;
       const zone = intersect(bufferLines(paths, setback), [poly]);
       if (totalArea(zone) < 50) continue;
       constraints.push({
-        id: permanent ? 'stream-permanent' : 'stream-intermittent',
+        id,
         label,
         kind: 'water',
         polygons: zone,

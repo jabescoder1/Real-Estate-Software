@@ -26,7 +26,8 @@ export interface QueryOptions {
 export class ArcGisError extends Error {}
 
 const DEG_PER_METRE = 1 / 111132;
-const TIMEOUT_MS = 25000;
+/** The City server queues requests, and some have taken over 25 seconds. */
+const TIMEOUT_MS = 60000;
 
 export function queryUrl(o: QueryOptions): string {
   const params = new URLSearchParams({

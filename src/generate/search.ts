@@ -16,6 +16,8 @@ import { buildNetwork, chooseReserves, fillLots, trimStreets, uRange, type LotSe
 const HOME_VALUE = { estate: 380, detached: 190, semi: 150, town: 135, lowrise: 42, condo: 36 };
 const STREET_COST = 4.4;
 const COMFORTABLE_GRADE = 5;
+/** Every candidate is tried up to this much land. */
+const FULL_SEARCH_M2 = 200_000;
 
 export class NoLayoutError extends Error {}
 
@@ -38,7 +40,7 @@ export async function generatePlan(ctx: Context, options: SearchOptions): Promis
     throw new NoLayoutError('Water, wetland, flood or slope limits cover this whole site.');
   }
   const mix = activeMix(ctx.programme);
-  const candidates = enumerate(ctx, options.seed);
+  const candidates = thin(enumerate(ctx, options.seed), totalArea(ctx.developable));
   let best: { sk: Skeleton; net: Network; seeds: LotSeed[]; score: number } | null = null;
   let pause = performance.now();
   for (let i = 0; i < candidates.length; i++) {
@@ -60,6 +62,12 @@ export async function generatePlan(ctx: Context, options: SearchOptions): Promis
     throw new NoLayoutError('No lot fits this shape. Try a larger area, or a denser housing mix.');
   }
   return detailPlan(ctx, best.sk, trimStreets(best.sk, best.net, best.seeds), best.seeds, candidates.length);
+}
+
+/** Large sites cost more per layout, so fewer are tried. The count depends on area alone, so results repeat. */
+function thin<T>(all: T[], landM2: number): T[] {
+  const keep = Math.max(12, Math.min(all.length, Math.round((all.length * FULL_SEARCH_M2) / landM2)));
+  return keep >= all.length ? all : Array.from({ length: keep }, (_, i) => all[Math.floor((i * all.length) / keep)]);
 }
 
 /** Rebuild a plan after its streets were edited by hand. */

@@ -34,7 +34,7 @@ export const HOMES: Record<HomeType, HomeSpec> = {
     frontSetback: 9,
     sideYard: 3,
     homeArea: 3800,
-    colour: '#2f5d62',
+    colour: '#1f5fa0',
   },
   detached: {
     label: 'Detached house',
@@ -46,7 +46,7 @@ export const HOMES: Record<HomeType, HomeSpec> = {
     frontSetback: 6,
     sideYard: 1.2,
     homeArea: 2200,
-    colour: '#5b8e7d',
+    colour: '#2f9e77',
   },
   semi: {
     label: 'Semi-detached',
@@ -58,7 +58,7 @@ export const HOMES: Record<HomeType, HomeSpec> = {
     frontSetback: 6,
     sideYard: 1.2,
     homeArea: 1850,
-    colour: '#a3b86c',
+    colour: '#a07a10',
   },
   town: {
     label: 'Townhouse',
@@ -70,7 +70,7 @@ export const HOMES: Record<HomeType, HomeSpec> = {
     frontSetback: 5.5,
     sideYard: 1.5,
     homeArea: 1650,
-    colour: '#e0a23b',
+    colour: '#e8a020',
   },
   lowrise: {
     label: 'Low-rise apartments',
@@ -82,7 +82,7 @@ export const HOMES: Record<HomeType, HomeSpec> = {
     frontSetback: 4.5,
     sideYard: 3,
     homeArea: 850,
-    colour: '#cf6f3c',
+    colour: '#c4472b',
   },
   condo: {
     label: 'Condominium tower',
@@ -94,7 +94,7 @@ export const HOMES: Record<HomeType, HomeSpec> = {
     frontSetback: 5,
     sideYard: 6,
     homeArea: 750,
-    colour: '#8c3f4d',
+    colour: '#7b2f73',
   },
 };
 

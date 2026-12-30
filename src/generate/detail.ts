@@ -26,7 +26,7 @@ import {
   union,
 } from '../geo/polygon';
 import { coverAt } from '../geo/terrain';
-import type { Context } from './context';
+import { rasterise, type Context } from './context';
 import { along, cell, heading, toXY } from './frame';
 import { COLLECTOR_ROW, crossingPath, rowOf, type LotSeed, type Network } from './layout';
 import { mulberry } from './random';
@@ -362,20 +362,9 @@ function plantTrees(ctx: Context, plan: Plan): Plan['trees'] {
   const sk = plan.skeleton;
   const random = mulberry(sk.seed + 17);
   const trees: Plan['trees'] = [];
-  const paved = [...plan.pavement, ...plan.driveways].map((poly) => ({ poly, box: bounds(poly[0]) }));
-  const onPaving = (p: XY, pad: number) =>
-    paved.some(
-      ({ poly, box }) =>
-        p[0] > box.minX - pad &&
-        p[0] < box.maxX + pad &&
-        p[1] > box.minY - pad &&
-        p[1] < box.maxY + pad &&
-        (pointInPolygon(p, poly) ||
-          pointInPolygon([p[0] + pad, p[1]], poly) ||
-          pointInPolygon([p[0] - pad, p[1]], poly) ||
-          pointInPolygon([p[0], p[1] + pad], poly) ||
-          pointInPolygon([p[0], p[1] - pad], poly)),
-    );
+  const paved = rasterise([...plan.pavement, ...plan.driveways]);
+  const onPaving = ([x, y]: XY, pad: number) =>
+    paved.has([x, y]) || paved.has([x + pad, y]) || paved.has([x - pad, y]) || paved.has([x, y + pad]) || paved.has([x, y - pad]);
 
   // Street trees, between the sidewalk and the lot line.
   for (const road of plan.roads) {

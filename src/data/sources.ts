@@ -13,13 +13,15 @@ export interface Layer {
   margin: number;
   tolerance: number;
   geometry: boolean;
+  /** Ask only for the area under the middle of the site, for layers that split the whole city. */
+  middle: boolean;
 }
 
 const layer = (
   path: string,
   label: string,
   fields: string[],
-  o: Partial<Pick<Layer, 'margin' | 'tolerance' | 'geometry' | 'where'>> & { edition?: string } = {},
+  o: Partial<Pick<Layer, 'margin' | 'tolerance' | 'geometry' | 'where' | 'middle'>> & { edition?: string } = {},
 ): Layer => ({
   url: `${CITY}/${path}`,
   fields,
@@ -28,6 +30,7 @@ const layer = (
   margin: o.margin ?? 0,
   tolerance: o.tolerance ?? 1,
   geometry: o.geometry ?? true,
+  middle: o.middle ?? false,
 });
 
 export const LAYERS = {
@@ -74,6 +77,7 @@ export const LAYERS = {
   ], { tolerance: 3 }),
   transect: layer('Planning/MapServer/279', 'City of Ottawa, transect policy areas', ['TRANSECT_EN'], {
     geometry: false,
+    middle: true,
   }),
   urbanBoundary: layer('Planning/MapServer/167', 'City of Ottawa, urban boundary', ['DESIGN_EN'], {
     geometry: false,
@@ -123,6 +127,7 @@ export const LAYERS = {
   buildings: layer('TopographicMapping/MapServer/3', 'City of Ottawa, building footprints', ['OBJECTID']),
   dcArea: layer('DevelopmentCharges/MapServer/2', 'City of Ottawa, development charge areas', ['NAME', 'AREA_NO'], {
     geometry: false,
+    middle: true,
   }),
 } satisfies Record<string, Layer>;
 

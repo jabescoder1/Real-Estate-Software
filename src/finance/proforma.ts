@@ -191,7 +191,7 @@ export function calculate(
       { id: 'charges', label: 'City development charges', amount: charges },
       {
         id: 'soft',
-        label: 'Design, permits and contingency',
+        label: 'Design and contingency',
         amount: soft + contingency,
         children: [
           { id: 'soft-costs', label: 'Design, permits and management', amount: soft },

@@ -1,0 +1,11 @@
+{"layers":{
+"Streets/MapServer/3":[[{"ROAD_NAME_FULL":"OLD MONTREAL RD","SUBCLASS":"ARTERIAL"},[[[-75.46136,45.50133],[-75.46077,45.50165],[-75.45976,45.50207],[-75.45917,45.50228],[-75.45882,45.50237],[-75.45841,45.50245],[-75.45714,45.50265],[-75.45682,45.50273],[-75.45607,45.50303]]]],[{"ROAD_NAME_FULL":"TED KELLY LANE","SUBCLASS":"LOCAL"},[[[-75.46019,45.50921],[-75.45922,45.50771],[-75.45893,45.50729],[-75.45685,45.50417],[-75.45607,45.50303]]]],[{"ROAD_NAME_FULL":"LEVRIER, COURS DU","SUBCLASS":"LOCAL"},[[[-75.46136,45.50563],[-75.46181,45.5063]]]]],
+"SurfaceWater/MapServer/14":[[{"WATERCOURSE_TYPE":"Stream","PERMANENCY":"Permanent","LABEL_WATERCOURSE":null},[[[-75.45782,45.50543],[-75.45843,45.50523],[-75.45945,45.50492],[-75.46061,45.50453],[-75.46104,45.50444]]]]],
+"SurfaceWater/MapServer/6":[],"SurfaceWater/MapServer/22":[],"SurfaceWater/MapServer/23":[],"SurfaceWater/MapServer/28":[],
+"Zoning_Bylaw_2026_50/MapServer/1":[],"Zoning_Bylaw_2026_50/MapServer/7":[],
+"Zoning_Bylaw_2026_50/MapServer/5":[[{"ZN_CODE2":"NU","ZNAME_EN":"Neighbourhood Unserviced Zone","URL_EN":"https://ottawa.ca/en/living-ottawa/laws-licences-and-permits/laws/laws-z/part-8-neighbourhood-zones"},[[[-75.45744,45.5051],[-75.45607,45.50304],[-75.45693,45.50268],[-75.45861,45.50242],[-75.45891,45.50292],[-75.46132,45.50649],[-75.4589,45.50729],[-75.45799,45.50596],[-75.45799,45.50595],[-75.458,45.50594],[-75.45744,45.5051]]]]],
+"WaterandWastewaterInfrastructure/MapServer/8":[[{"WIDTH":200},[[[-75.46019,45.50323],[-75.46069,45.50382]]]]],
+"WaterandWastewaterInfrastructure/MapServer/35":[[{"INTERNAL_DIAMETER":203},[[[-75.46098,45.50278],[-75.46018,45.50317],[-75.46126,45.50444]]]]],
+"DevelopmentCharges/MapServer/2":[[{"NAME":"2 -Outer Greenbelt","AREA_NO":2},0]],
+"Planning/MapServer/279":[[{"TRANSECT_EN":"Suburban"},0]]
+}}

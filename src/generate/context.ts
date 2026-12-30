@@ -37,7 +37,8 @@ export function createContext(ring: LngLat[], analysis: Analysis, programme: Pro
   };
 }
 
-function rasterise(polys: Polygon[]): Mask {
+/** A grid test for "is this point inside", accurate to about a metre on the largest sites. */
+export function rasterise(polys: Polygon[]): Mask {
   if (polys.length === 0) return { has: () => false };
   const b = bounds(polys.flatMap((p) => p[0]));
   const cell = Math.max(0.5, Math.max(b.maxX - b.minX, b.maxY - b.minY) / 900);

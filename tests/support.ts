@@ -2,16 +2,18 @@ import { readFileSync } from 'node:fs';
 import type { Site } from '../src/domain/types';
 
 type Recorded = [Record<string, unknown>, unknown];
-const fixture = JSON.parse(readFileSync(new URL('./fixtures/navan.json', import.meta.url), 'utf8')) as {
-  layers: Record<string, Recorded[]>;
-};
+const load = (name: string) =>
+  JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8')) as { layers: Record<string, Recorded[]> };
+const fixture = load('navan');
+/** A shorter recording for the Orléans example: roads, stream, zoning and pipes. */
+export const orleans = load('orleans');
 
 /** Answers an ArcGIS query from the recorded responses. */
-export function respond(url: string): object | null {
+export function respond(url: string, { layers } = fixture): object | null {
   const path = /services\/(.+\/MapServer\/\d+)\/query/.exec(url)?.[1];
-  if (!path || !(path in fixture.layers)) return null;
+  if (!path || !(path in layers)) return null;
   return {
-    features: fixture.layers[path].map(([attributes, g]) => ({ attributes, geometry: geometry(g) })),
+    features: layers[path].map(([attributes, g]) => ({ attributes, geometry: geometry(g) })),
   };
 }
 
